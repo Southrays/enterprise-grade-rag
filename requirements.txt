@@ -1,0 +1,10 @@
+langchain
+langchain-core
+langchain-groq
+langgraph
+fastapi
+pydantic
+pydantic-settings
+python-dotenv
+uvicorn[standard]
+langchain-tavily
