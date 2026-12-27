@@ -1,19 +1,23 @@
+from uuid import UUID
+
 from langchain.agents import create_agent
-from langchain.messages import HumanMessage
+from langchain.messages import AIMessage, HumanMessage
 from langchain_core.runnables import RunnableConfig
 from langchain_groq import ChatGroq
 from langgraph.checkpoint.memory import InMemorySaver
 
 from app.ai.prompts import SYSTEM_PROMPT
-from app.ai.schemas import MessageRequest
+from app.ai.schemas import ChatResult, MessageRequest
 from app.ai.tools import tools
 from app.api.v1.monitoring.logger import logger
 from app.config import settings
 
 checkpointer = InMemorySaver()
 
+MODEL_NAME = "openai/gpt-oss-120b"
+
 model =ChatGroq(
-    model="openai/gpt-oss-120b",
+    model=MODEL_NAME,
     api_key=settings.groq_api_key
 )
 
@@ -25,19 +29,45 @@ agent = create_agent(
 )
 
 
-async def send_message(request: MessageRequest) -> str:
+async def send_message(request: MessageRequest, user_id: UUID) -> ChatResult:
     try:
         logger.debug("Invoking Chat Agent")
 
-        config: RunnableConfig = {"configurable": {"thread_id": request.conversation_id}}
+        thread_id = f"{user_id}:{request.conversation_id}"
+
+        config: RunnableConfig = {"configurable": {"thread_id": thread_id}}
 
         response = await agent.ainvoke(
             {"messages": [HumanMessage(content=request.query)]}, config
         )
 
-        logger.debug("Chat Agent Invokation Successful")
+        # Find the final AI response, rather than a tool message.
+        final_message = next(
+            message
+            for message in reversed(response["messages"])
+            if isinstance(message, AIMessage)
+        )
 
-        return response['messages'][-1].text
+        usage = final_message.usage_metadata
+
+        if not usage:
+            raise RuntimeError("Token usage metadata was not returned by the model.")
+
+        token_usage = {
+            "input_tokens": usage["input_tokens"],
+            "output_tokens": usage["output_tokens"],
+            "total_tokens": usage["total_tokens"],
+        }
+
+
+        logger.debug("Chat Agent Invokation Successful")
+        logger.info("Token usage: %s", token_usage)
+
+        return ChatResult(
+            response=final_message.text,
+            token_usage=token_usage,
+            model_name=MODEL_NAME
+        )
 
     except Exception:
         logger.exception("Chat agent invocation failed")
