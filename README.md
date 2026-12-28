@@ -1,5 +1,5 @@
-## Simple Chatbot Setup
--This is the setup of the chatbot and llm application
+## Enterprise Grade Chatbot
+-This is an enterprise grade chatbot and llm application that has authentication, authorization, usage limit, persistent memory, conversation management
 
 ## Auth
 -Its uses JWT for authentication
