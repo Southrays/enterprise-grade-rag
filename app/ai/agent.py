@@ -1,10 +1,12 @@
+from typing import Any
 from uuid import UUID
 
 from langchain.agents import create_agent
 from langchain.messages import AIMessage, HumanMessage
 from langchain_core.runnables import RunnableConfig
 from langchain_groq import ChatGroq
-from langgraph.checkpoint.memory import InMemorySaver
+from langgraph.checkpoint.base import BaseCheckpointSaver
+from langgraph.graph.state import CompiledStateGraph
 
 from app.ai.prompts import SYSTEM_PROMPT
 from app.ai.schemas import ChatResult, MessageRequest
@@ -12,24 +14,33 @@ from app.ai.tools import tools
 from app.api.v1.monitoring.logger import logger
 from app.config import settings
 
-checkpointer = InMemorySaver()
-
 MODEL_NAME = "openai/gpt-oss-120b"
+
+type AgentGraph = CompiledStateGraph[Any, Any, Any, Any]
 
 model =ChatGroq(
     model=MODEL_NAME,
     api_key=settings.groq_api_key
 )
 
-agent = create_agent(
-    model=model,
-    tools=tools,
-    system_prompt=SYSTEM_PROMPT,
-    checkpointer=checkpointer,
-)
+def create_chat_agent(
+    checkpointer: BaseCheckpointSaver,
+) -> AgentGraph:
+
+    return create_agent(
+        model=model,
+        tools=tools,
+        system_prompt=SYSTEM_PROMPT,
+        checkpointer=checkpointer,
+    )
 
 
-async def send_message(request: MessageRequest, user_id: UUID) -> ChatResult:
+async def send_message(
+        request: MessageRequest, 
+        user_id: UUID, 
+        agent: AgentGraph
+) -> ChatResult:
+    
     try:
         logger.debug("Invoking Chat Agent")
 
